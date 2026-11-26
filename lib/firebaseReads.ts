@@ -1,8 +1,39 @@
-import { onValue, ref, Unsubscribe } from "firebase/database";
+import { DataSnapshot, onValue, ref, Unsubscribe } from "firebase/database";
 
-import { database } from "@/lib/firebase";
-import { getMockSnapshot, syncExternalReading } from "@/lib/mockData";
-import { AlertEvent, AppConfig, Reading } from "@/lib/types";
+import { database, firebaseAuthReady } from "@/lib/firebase";
+import { getMockSnapshot } from "@/lib/mockData";
+import { AlertEvent, AppConfig, LatestReading, Reading } from "@/lib/types";
+
+function subscribeAfterAuth(
+  path: string,
+  onData: (snapshot: DataSnapshot) => void,
+  onError: () => void
+): Unsubscribe {
+  let active = true;
+  let unsubscribe: Unsubscribe | undefined;
+
+  void firebaseAuthReady
+    .then(() => {
+      if (!active || !database) return;
+      unsubscribe = onValue(
+        ref(database, path),
+        (snapshot) => {
+          if (active) onData(snapshot);
+        },
+        () => {
+          if (active) onError();
+        }
+      );
+    })
+    .catch(() => {
+      if (active) onError();
+    });
+
+  return () => {
+    active = false;
+    unsubscribe?.();
+  };
+}
 
 function normalizeReading(value: unknown): Reading | null {
   if (typeof value !== "object" || value === null) {
@@ -83,6 +114,67 @@ function normalizeReading(value: unknown): Reading | null {
   };
 }
 
+function normalizeLatestReading(value: unknown): LatestReading | null {
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+
+  const raw = value as Record<string, unknown>;
+  const fields = [
+    "voltage",
+    "current1",
+    "current2",
+    "diffPercent",
+    "powerFactorReal",
+    "temperature",
+    "humidity",
+    "timestamp"
+  ] as const;
+
+  if (!fields.every((field) => typeof raw[field] === "number")) {
+    return null;
+  }
+
+  return {
+    voltage: raw.voltage as number,
+    current1: raw.current1 as number,
+    current2: raw.current2 as number,
+    diffPercent: raw.diffPercent as number,
+    powerFactorReal: raw.powerFactorReal as number,
+    ...(typeof raw.frequency === "number" ? { frequency: raw.frequency } : {}),
+    temperature: raw.temperature as number,
+    humidity: raw.humidity as number,
+    timestamp: raw.timestamp as number
+  };
+}
+
+export type DecisionReading = {
+  theftDetected: boolean;
+  confidence: number;
+  lastUpdated: number;
+};
+
+function normalizeDecision(value: unknown): DecisionReading | null {
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+
+  const raw = value as Record<string, unknown>;
+  if (
+    typeof raw.theftDetected !== "boolean" ||
+    typeof raw.confidence !== "number" ||
+    typeof raw.lastUpdated !== "number"
+  ) {
+    return null;
+  }
+
+  return {
+    theftDetected: raw.theftDetected,
+    confidence: raw.confidence,
+    lastUpdated: raw.lastUpdated
+  };
+}
+
 function normalizeAlerts(value: unknown): AlertEvent[] {
   if (!Array.isArray(value)) {
     return [];
@@ -128,8 +220,188 @@ function normalizeConfig(value: unknown): AppConfig | null {
   return raw;
 }
 
+export interface RelayControl {
+  relayMode: string;
+  relayState: boolean;
+}
+
+export function subscribeToLatestTheft(
+  onData: (theft: boolean) => void,
+  onError: () => void
+): Unsubscribe | null {
+  if (!database) {
+    const databaseUrl = process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL;
+    if (
+      typeof databaseUrl !== "string" ||
+      databaseUrl.trim().length === 0 ||
+      databaseUrl.includes("your_project")
+    ) {
+      return null;
+    }
+
+    let isActive = true;
+    const fetchTheft = async (): Promise<void> => {
+      try {
+        const response = await fetch(
+          `${databaseUrl}/devices/esp32_01/latest/theft.json`,
+          { cache: "no-store" }
+        );
+        if (!response.ok) throw new Error("Failed to fetch latest theft flag");
+
+        const value: unknown = await response.json();
+        if (typeof value !== "boolean" || !isActive) {
+          throw new Error("Invalid latest theft flag");
+        }
+        onData(value);
+      } catch {
+        if (isActive) onError();
+      }
+    };
+
+    void fetchTheft();
+    const intervalId = setInterval(() => void fetchTheft(), 5000);
+    return () => {
+      isActive = false;
+      clearInterval(intervalId);
+    };
+  }
+
+  return subscribeAfterAuth(
+    "/devices/esp32_01/latest/theft",
+    (snapshot) => {
+      const value = snapshot.val();
+      if (typeof value === "boolean") onData(value);
+      else onError();
+    },
+    onError
+  );
+}
+
+export function subscribeToManualTheftOverride(
+  onData: (theft: boolean | null) => void,
+  onError: () => void
+): Unsubscribe | null {
+  const path = "/config/manualTheftOverride";
+
+  if (!database) {
+    const databaseUrl = process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL;
+    if (
+      typeof databaseUrl !== "string" ||
+      databaseUrl.trim().length === 0 ||
+      databaseUrl.includes("your_project")
+    ) {
+      return null;
+    }
+
+    let isActive = true;
+    const fetchOverride = async (): Promise<void> => {
+      try {
+        const response = await fetch(`${databaseUrl}${path}.json`, {
+          cache: "no-store"
+        });
+        if (!response.ok) throw new Error("Failed to fetch manual theft override");
+
+        const value: unknown = await response.json();
+        if (value !== null && typeof value !== "boolean") {
+          throw new Error("Invalid manual theft override");
+        }
+        if (isActive) onData(value);
+      } catch {
+        if (isActive) onError();
+      }
+    };
+
+    void fetchOverride();
+    const intervalId = setInterval(() => void fetchOverride(), 5000);
+    return () => {
+      isActive = false;
+      clearInterval(intervalId);
+    };
+  }
+
+  return subscribeAfterAuth(
+    path,
+    (snapshot) => {
+      const value: unknown = snapshot.val();
+      if (value === null || typeof value === "boolean") onData(value);
+      else onError();
+    },
+    onError
+  );
+}
+
+function normalizeRelayControl(value: unknown): RelayControl | null {
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+
+  const raw = value as Record<string, unknown>;
+  if (
+    typeof raw.relayMode !== "string" ||
+    typeof raw.relayState !== "boolean"
+  ) {
+    return null;
+  }
+
+  return { relayMode: raw.relayMode, relayState: raw.relayState };
+}
+
+export function subscribeToRelayControl(
+  onData: (value: RelayControl) => void,
+  onError: () => void
+): Unsubscribe | null {
+  if (!database) {
+    const databaseUrl = process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL;
+    if (
+      typeof databaseUrl !== "string" ||
+      databaseUrl.trim().length === 0 ||
+      databaseUrl.includes("your_project")
+    ) {
+      return null;
+    }
+
+    let isActive = true;
+    const fetchControl = async (): Promise<void> => {
+      try {
+        const response = await fetch(
+          `${databaseUrl}/devices/esp32_01/control.json`,
+          { cache: "no-store" }
+        );
+        if (!response.ok) {
+          throw new Error("Failed to fetch relay control");
+        }
+
+        const control = normalizeRelayControl(await response.json());
+        if (!control || !isActive) {
+          throw new Error("Invalid relay control");
+        }
+        onData(control);
+      } catch {
+        if (isActive) onError();
+      }
+    };
+
+    void fetchControl();
+    const intervalId = setInterval(() => void fetchControl(), 5000);
+    return () => {
+      isActive = false;
+      clearInterval(intervalId);
+    };
+  }
+
+  return subscribeAfterAuth(
+    "/devices/esp32_01/control/",
+    (snapshot) => {
+      const control = normalizeRelayControl(snapshot.val());
+      if (control) onData(control);
+      else onError();
+    },
+    onError
+  );
+}
+
 export function subscribeToLatestReading(
-  onData: (value: Reading) => void,
+  onData: (value: LatestReading) => void,
   onError: () => void
 ): Unsubscribe | null {
   if (!database) {
@@ -147,7 +419,7 @@ export function subscribeToLatestReading(
 
     const fetchLatestReading = async (): Promise<void> => {
       try {
-        const response = await fetch(`${databaseUrl}/readings/latest.json`, {
+        const response = await fetch(`${databaseUrl}/devices/esp32_01/latest.json`, {
           cache: "no-store"
         });
 
@@ -156,13 +428,12 @@ export function subscribeToLatestReading(
         }
 
         const payload: unknown = await response.json();
-        const reading = normalizeReading(payload);
+        const reading = normalizeLatestReading(payload);
 
         if (!reading || !isActive) {
           throw new Error("Invalid realtime reading payload");
         }
 
-        syncExternalReading(reading);
         onData(reading);
       } catch {
         if (isActive) {
@@ -182,13 +453,80 @@ export function subscribeToLatestReading(
     };
   }
 
-  return onValue(
-    ref(database, "/readings/latest/"),
+  return subscribeAfterAuth(
+    "/devices/esp32_01/latest",
     (snapshot) => {
-      const reading = normalizeReading(snapshot.val());
+      const reading = normalizeLatestReading(snapshot.val());
       if (reading) {
-        syncExternalReading(reading);
         onData(reading);
+      } else {
+        onError();
+      }
+    },
+    () => onError()
+  );
+}
+
+export function subscribeToDecision(
+  onData: (value: DecisionReading) => void,
+  onError: () => void
+): Unsubscribe | null {
+  if (!database) {
+    const databaseUrl = process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL;
+
+    if (
+      typeof databaseUrl !== "string" ||
+      databaseUrl.trim().length === 0 ||
+      databaseUrl.includes("your_project")
+    ) {
+      return null;
+    }
+
+    let isActive = true;
+
+    const fetchDecision = async (): Promise<void> => {
+      try {
+        const response = await fetch(
+          `${databaseUrl}/devices/esp32_01/decision.json`,
+          { cache: "no-store" }
+        );
+
+        if (!response.ok) {
+          throw new Error("Failed to fetch public decision reading");
+        }
+
+        const payload: unknown = await response.json();
+        const decision = normalizeDecision(payload);
+
+        if (!decision || !isActive) {
+          throw new Error("Invalid decision payload");
+        }
+
+        onData(decision);
+      } catch {
+        if (isActive) {
+          onError();
+        }
+      }
+    };
+
+    void fetchDecision();
+    const intervalId = setInterval(() => {
+      void fetchDecision();
+    }, 5000);
+
+    return () => {
+      isActive = false;
+      clearInterval(intervalId);
+    };
+  }
+
+  return subscribeAfterAuth(
+    "/devices/esp32_01/decision",
+    (snapshot) => {
+      const decision = normalizeDecision(snapshot.val());
+      if (decision) {
+        onData(decision);
       } else {
         onError();
       }
@@ -205,8 +543,8 @@ export function subscribeToHistory(
     return null;
   }
 
-  return onValue(
-    ref(database, "/readings/history/"),
+  return subscribeAfterAuth(
+    "/readings/history/",
     (snapshot) => {
       const history = normalizeHistory(snapshot.val());
       if (history.length > 0) {
@@ -227,8 +565,8 @@ export function subscribeToAlerts(
     return null;
   }
 
-  return onValue(
-    ref(database, "/alerts/"),
+  return subscribeAfterAuth(
+    "/alerts/",
     (snapshot) => {
       const alerts = normalizeAlerts(snapshot.val());
       if (alerts.length > 0) {
@@ -249,8 +587,8 @@ export function subscribeToRelayState(
     return null;
   }
 
-  return onValue(
-    ref(database, "/device_status/relay_state"),
+  return subscribeAfterAuth(
+    "/device_status/relay_state",
     (snapshot) => {
       const value = snapshot.val();
       if (typeof value === "boolean") {
@@ -271,8 +609,8 @@ export function subscribeToConfig(
     return null;
   }
 
-  return onValue(
-    ref(database, "/config/"),
+  return subscribeAfterAuth(
+    "/config/",
     (snapshot) => {
       const config = normalizeConfig(snapshot.val());
       if (config) {

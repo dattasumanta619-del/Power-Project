@@ -9,15 +9,15 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        powerBg: "#0f1f4e",
-        powerCard: "#162040",
-        powerPrimary: "#1a52b3",
-        powerGold: "#c9a227",
-        powerSuccess: "#1fb16a",
-        powerDanger: "#ef5b5b"
+        powerBg: "#0B1220",
+        powerCard: "#121B2E",
+        powerPrimary: "#2DD4BF",
+        powerGold: "#F5A524",
+        powerSuccess: "#22C55E",
+        powerDanger: "#EF4444"
       },
       boxShadow: {
-        glow: "0 0 0 1px rgba(26,82,179,0.35), 0 20px 40px rgba(5,10,28,0.35)"
+        glow: "0 20px 40px rgba(0,0,0,0.2)"
       }
     }
   },

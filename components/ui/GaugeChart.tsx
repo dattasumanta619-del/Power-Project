@@ -19,10 +19,10 @@ interface GaugeChartProps {
 }
 
 const toneMap: Record<NonNullable<GaugeChartProps["tone"]>, string> = {
-  primary: "#3b82f6",
-  gold: "#c9a227",
-  danger: "#ef5b5b",
-  success: "#1fb16a"
+  primary: "#2DD4BF",
+  gold: "#F5A524",
+  danger: "#EF4444",
+  success: "#22C55E"
 };
 
 export function GaugeChart({
@@ -70,8 +70,8 @@ export function GaugeChart({
         />
       </div>
 
-      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center pt-3">
-        <p className="text-4xl font-semibold text-white">
+      <div className="mt-3 flex flex-col items-center text-center">
+        <p className="numeric-value text-2xl font-semibold leading-none text-white">
           {isPending ? "--" : safeValue.toFixed(1)}
         </p>
         <p className="text-sm uppercase tracking-[0.24em] text-white/60">{unit}</p>

@@ -1,60 +1,89 @@
 "use client";
 
-import clsx from "clsx";
+import { useState } from "react";
 
-interface RelayToggleProps {
-  enabled: boolean;
-  onToggle: (nextValue: boolean) => void;
-  disabled?: boolean;
-}
+import { RelayControl } from "@/lib/firebaseReads";
+import { writeResumeAutomaticCommand } from "@/lib/firebaseWrites";
 
 export function RelayToggle({
-  enabled,
-  onToggle,
-  disabled = false
-}: RelayToggleProps): JSX.Element {
+  control,
+  isLoading = false
+}: {
+  control: RelayControl | null;
+  isLoading?: boolean;
+}): JSX.Element {
+  const [commandState, setCommandState] = useState<
+    "idle" | "sending" | "sent" | "error"
+  >("idle");
+  const isAutomatic = control?.relayMode === "auto";
+  const isManualOff =
+    control?.relayMode === "manual" && control.relayState === false;
+
+  const resumeAutomatic = async (): Promise<void> => {
+    if (commandState === "sending" || commandState === "sent") {
+      return;
+    }
+
+    setCommandState("sending");
+    try {
+      if (!(await writeResumeAutomaticCommand())) {
+        throw new Error("Firebase is unavailable");
+      }
+      setCommandState("sent");
+    } catch {
+      setCommandState("error");
+    }
+  };
+
   return (
     <div className="rounded-2xl border border-white/10 bg-powerCard p-5 shadow-glow">
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <p className="text-sm uppercase tracking-[0.18em] text-white/55">Relay Control</p>
-          <h3 className="mt-2 text-xl font-semibold text-white">
-            {disabled
-              ? "Waiting for live relay status"
-              : enabled
-                ? "Distribution relay energized"
-                : "Distribution relay isolated"}
-          </h3>
-          <p className="mt-2 text-sm text-white/70">
-            {disabled
-              ? "Provision kept for future Firebase relay writes."
-              : "Cut or restore downstream power in response to theft events."}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => onToggle(!enabled)}
-          disabled={disabled}
-          className={clsx(
-            "relative flex h-10 w-20 items-center rounded-full border px-1 transition-colors duration-300",
-            disabled
-              ? "cursor-not-allowed border-white/10 bg-white/5 opacity-60"
-              : enabled
-              ? "border-emerald-400/40 bg-emerald-500/20"
-              : "border-rose-400/40 bg-rose-500/20"
-          )}
-          aria-pressed={enabled}
-        >
-          <span
-            className={clsx(
-              "absolute h-8 w-8 rounded-full shadow-lg transition-transform duration-300",
-              enabled
-                ? "translate-x-10 bg-emerald-400"
-                : "translate-x-0 bg-rose-400"
-            )}
-          />
-        </button>
+      <p className="text-sm text-white/55">Relay control</p>
+      <div className="mt-3 flex items-center gap-3">
+        <span
+          aria-hidden="true"
+          className={`h-3 w-3 rounded-full ${
+            isAutomatic
+              ? "bg-[#22C55E]"
+              : isManualOff
+                ? "bg-[#EF4444]"
+                : "bg-white/35"
+          }`}
+        />
+        <h3 className="text-xl font-semibold text-white">
+          {!control
+            ? isLoading
+              ? "Loading relay control…"
+              : "Relay status unavailable"
+            : isAutomatic
+              ? "Automatic control active"
+              : isManualOff
+                ? "Manual override — relay OFF"
+                : "Manual override — relay ON"}
+        </h3>
       </div>
+      {isManualOff ? (
+        <>
+          <button
+            className="mt-5 rounded-xl bg-[#22C55E] px-4 py-3 font-medium text-slate-950 transition hover:bg-[#22C55E]/85 disabled:cursor-not-allowed disabled:opacity-60"
+            disabled={commandState === "sending" || commandState === "sent"}
+            onClick={() => void resumeAutomatic()}
+            type="button"
+          >
+            {commandState === "sending"
+              ? "Resuming..."
+              : commandState === "sent"
+                ? "Command sent"
+                : commandState === "error"
+                  ? "Retry resume"
+                  : "Resume automatic control"}
+          </button>
+          {commandState === "error" ? (
+            <p className="mt-2 text-sm text-[#EF4444]" role="alert">
+              Could not send the relay command. Check the connection and retry.
+            </p>
+          ) : null}
+        </>
+      ) : null}
     </div>
   );
 }

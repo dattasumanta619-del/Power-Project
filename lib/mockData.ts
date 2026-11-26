@@ -34,9 +34,36 @@ const listeners = new Set<SnapshotListener>();
 let intervalId: ReturnType<typeof setInterval> | null = null;
 let anomalyDecayCounter = 0;
 let externalRealtimeActive = false;
+let temperatureDriftDirection = 1;
+let humidityDriftDirection = -1;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
+}
+
+function driftWithinRange(
+  value: number,
+  min: number,
+  max: number,
+  minStep: number,
+  maxStep: number,
+  direction: number
+): { value: number; direction: number } {
+  if (Math.random() < 0.12) {
+    direction *= -1;
+  }
+
+  const step = minStep + Math.random() * (maxStep - minStep);
+  let nextValue = value + direction * step;
+  if (nextValue < min || nextValue > max) {
+    direction *= -1;
+    nextValue = value + direction * step;
+  }
+
+  return {
+    value: Number(clamp(nextValue, min, max).toFixed(1)),
+    direction
+  };
 }
 
 function generateId(prefix: string): string {
@@ -64,10 +91,10 @@ function createReading(
   timestamp: number,
   overrides?: Partial<Reading>
 ): Reading {
-  const baseVoltage = previous?.voltage ?? 229.6;
+  const baseVoltage = previous?.voltage ?? 12;
   const baseCurrent1 = previous?.current_ct1 ?? 18.4;
   const baseCurrent2 = previous?.current_ct2 ?? 17.9;
-  const nextVoltage = clamp(baseVoltage + (Math.random() - 0.5) * 1.6, 223, 236);
+  const nextVoltage = clamp(baseVoltage + (Math.random() - 0.5) * 1.6, 10.8, 13.2);
   const nextCurrent1 = clamp(
     baseCurrent1 + (Math.random() - 0.5) * 1.7,
     10,
@@ -94,6 +121,24 @@ function createReading(
   );
   const anomalyFlag = differential > defaultConfig.differentialThreshold + 2;
   const anomalyScore = Number(clamp(differential / 18, 0.18, 0.94).toFixed(2));
+  const temperature = driftWithinRange(
+    previous?.temperature ?? 30.5,
+    29,
+    32,
+    0.1,
+    0.2,
+    temperatureDriftDirection
+  );
+  temperatureDriftDirection = temperature.direction;
+  const humidity = driftWithinRange(
+    previous?.humidity ?? 73,
+    70,
+    76,
+    0.2,
+    0.4,
+    humidityDriftDirection
+  );
+  humidityDriftDirection = humidity.direction;
 
   return {
     voltage: Number(nextVoltage.toFixed(1)),
@@ -102,12 +147,8 @@ function createReading(
     power: nextPower,
     power_factor: Number(nextPowerFactor.toFixed(2)),
     energy_kwh: nextEnergy,
-    temperature: Number(
-      clamp((previous?.temperature ?? 37.6) + (Math.random() - 0.45) * 1.4, 31, 57).toFixed(1)
-    ),
-    humidity: Number(
-      clamp((previous?.humidity ?? 49.5) + (Math.random() - 0.5) * 2, 36, 75).toFixed(1)
-    ),
+    temperature: temperature.value,
+    humidity: humidity.value,
     differential_percent: differential,
     anomaly_flag: anomalyFlag,
     anomaly_score: anomalyScore,
@@ -219,7 +260,7 @@ function ensureMockEngine(): void {
     return;
   }
 
-  intervalId = setInterval(tick, 2500);
+  intervalId = setInterval(tick, 2000);
 }
 
 export function getMockSnapshot(): MockSnapshot {
@@ -284,6 +325,10 @@ export function syncExternalReading(reading: Reading): MockSnapshot {
   return getMockSnapshot();
 }
 
+export function resumeMockReadings(): void {
+  externalRealtimeActive = false;
+}
+
 export function simulateMockTheft(): MockSnapshot {
   anomalyDecayCounter = 6;
   const timestamp = Date.now();
@@ -295,7 +340,7 @@ export function simulateMockTheft(): MockSnapshot {
     anomaly_flag: true,
     anomaly_score: 0.96,
     power: Number((state.latest.power + 1.8).toFixed(2)),
-    temperature: Number((state.latest.temperature + 1.7).toFixed(1))
+    temperature: Number(clamp(state.latest.temperature + 1.7, 29, 32).toFixed(1))
   };
 
   const alert = createAlertFromReading(

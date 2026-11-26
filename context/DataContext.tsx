@@ -30,7 +30,11 @@ import {
   updateMockConfig,
   updateMockRelayState
 } from "@/lib/mockData";
-import { AppConfig, DataContextValue } from "@/lib/types";
+import {
+  AnomalyDecisionMode,
+  AppConfig,
+  DataContextValue
+} from "@/lib/types";
 
 const DataContext = createContext<DataContextValue | null>(null);
 
@@ -46,6 +50,26 @@ export function DataProvider({ children }: { children: ReactNode }): JSX.Element
   const [optimisticHistory, setOptimisticHistory] = useState(initialSnapshot.history);
   const [optimisticAlerts, setOptimisticAlerts] = useState(initialSnapshot.alerts);
   const [hasOptimisticOverride, setHasOptimisticOverride] = useState<boolean>(false);
+  const [anomalyDecisionMode, setAnomalyDecisionMode] =
+    useState<AnomalyDecisionMode>("ml");
+  const [hasLoadedDecisionMode, setHasLoadedDecisionMode] = useState(false);
+
+  useEffect(() => {
+    const savedMode = window.localStorage.getItem("powerguard-anomaly-decision-mode");
+    if (savedMode === "ml" || savedMode === "differential") {
+      setAnomalyDecisionMode(savedMode);
+    }
+    setHasLoadedDecisionMode(true);
+  }, []);
+
+  useEffect(() => {
+    if (hasLoadedDecisionMode) {
+      window.localStorage.setItem(
+        "powerguard-anomaly-decision-mode",
+        anomalyDecisionMode
+      );
+    }
+  }, [anomalyDecisionMode, hasLoadedDecisionMode]);
 
   useEffect(() => {
     if (!hasOptimisticOverride) {
@@ -88,7 +112,26 @@ export function DataProvider({ children }: { children: ReactNode }): JSX.Element
     return () => cleanup();
   }, []);
 
-  const latest = hasOptimisticOverride ? optimisticLatest : realtime.latest;
+  const sourceLatest = hasOptimisticOverride ? optimisticLatest : realtime.latest;
+  const latest = useMemo(() => {
+    if (anomalyDecisionMode === "ml") {
+      return sourceLatest;
+    }
+
+    const referenceCurrent = Math.abs(sourceLatest.current_ct1);
+    const comparisonCurrent = Math.abs(sourceLatest.current_ct2);
+    const mismatchPercent =
+      referenceCurrent === 0
+        ? comparisonCurrent === 0
+          ? 0
+          : 100
+        : (Math.abs(referenceCurrent - comparisonCurrent) / referenceCurrent) * 100;
+
+    return {
+      ...sourceLatest,
+      differential_percent: mismatchPercent
+    };
+  }, [anomalyDecisionMode, sourceLatest]);
   const history = hasOptimisticOverride ? optimisticHistory : historyState.history;
   const alerts = hasOptimisticOverride ? optimisticAlerts : alertsState.alerts;
 
@@ -135,12 +178,24 @@ export function DataProvider({ children }: { children: ReactNode }): JSX.Element
   const value = useMemo<DataContextValue>(
     () => ({
       latest,
+      anomalyDecisionMode,
+      setAnomalyDecisionMode,
       history,
       alerts,
       relayState,
       config,
       connectionStatus: realtime.connectionStatus,
       realtimeLoading: realtime.isLoading,
+      hasLiveClimateReadings: realtime.hasLiveClimateReadings,
+      temperatureTrend: realtime.temperatureTrend,
+      humidityTrend: realtime.humidityTrend,
+      frequencyTrend: realtime.frequencyTrend,
+      powerFactorTrend: realtime.powerFactorTrend,
+      theftDetected: realtime.theftDetected,
+      manualTheftOverride: realtime.manualTheftOverride,
+      mlTheftProbabilityPercent: realtime.mlTheftProbabilityPercent,
+      mlProbabilityUpdatedAt: realtime.mlProbabilityUpdatedAt,
+      mlProbabilityHistory: realtime.mlProbabilityHistory,
       historyLoading: historyState.isLoading,
       alertsLoading: alertsState.isLoading,
       toggleRelay,
@@ -150,12 +205,23 @@ export function DataProvider({ children }: { children: ReactNode }): JSX.Element
     [
       alerts,
       alertsState.isLoading,
+      anomalyDecisionMode,
       config,
       history,
       historyState.isLoading,
       latest,
       realtime.connectionStatus,
       realtime.isLoading,
+      realtime.hasLiveClimateReadings,
+      realtime.temperatureTrend,
+      realtime.humidityTrend,
+      realtime.frequencyTrend,
+      realtime.powerFactorTrend,
+      realtime.theftDetected,
+      realtime.manualTheftOverride,
+      realtime.mlTheftProbabilityPercent,
+      realtime.mlProbabilityUpdatedAt,
+      realtime.mlProbabilityHistory,
       relayState
     ]
   );

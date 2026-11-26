@@ -47,7 +47,7 @@ export function ConsumptionBar({
   return (
     <div className="rounded-2xl border border-white/10 bg-powerCard p-5 shadow-glow">
       <div className="mb-4">
-        <p className="text-sm uppercase tracking-[0.2em] text-white/55">24h Consumption</p>
+        <p className="text-sm text-white/55">24h consumption</p>
         <h3 className="mt-2 text-xl font-semibold text-white">Rolling energy load</h3>
       </div>
       <div className="h-72">
@@ -63,7 +63,7 @@ export function ConsumptionBar({
                 {
                   label: "kWh",
                   data: chart.values,
-                  backgroundColor: "rgba(77,146,255,0.8)",
+                  backgroundColor: "rgba(45,212,191,0.8)",
                   borderRadius: 8
                 }
               ]

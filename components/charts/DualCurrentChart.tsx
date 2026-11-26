@@ -43,7 +43,7 @@ export function DualCurrentChart({
   return (
     <div className="rounded-2xl border border-white/10 bg-powerCard p-5 shadow-glow">
       <div className="mb-4">
-        <p className="text-sm uppercase tracking-[0.2em] text-white/55">Current Comparison</p>
+        <p className="text-sm text-white/55">Current comparison</p>
         <h3 className="mt-2 text-xl font-semibold text-white">CT1 vs CT2 flow trace</h3>
       </div>
       <div className="h-72">
@@ -64,8 +64,8 @@ export function DualCurrentChart({
                 {
                   label: hasSecondary ? "CT1" : "Current",
                   data: recent.map((point) => point.current_ct1),
-                  borderColor: "#4d92ff",
-                  backgroundColor: "rgba(77,146,255,0.16)",
+                  borderColor: "#2DD4BF",
+                  backgroundColor: "rgba(45,212,191,0.16)",
                   fill: true,
                   tension: 0.35,
                   pointRadius: 0
@@ -76,8 +76,8 @@ export function DualCurrentChart({
                       {
                         label: "CT2",
                         data: recent.map((point) => point.current_ct2),
-                        borderColor: "#c9a227",
-                        backgroundColor: "rgba(201,162,39,0.12)",
+                        borderColor: "#2DD4BF",
+                        backgroundColor: "rgba(45,212,191,0.12)",
                         fill: true,
                         tension: 0.35,
                         pointRadius: 0

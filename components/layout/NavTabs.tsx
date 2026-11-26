@@ -24,7 +24,7 @@ export function NavTabs(): JSX.Element {
             className={clsx(
               "rounded-xl border px-4 py-2 text-sm transition",
               isActive
-                ? "border-blue-400/40 bg-blue-500/20 text-white"
+                ? "border-[#2DD4BF]/40 bg-[#2DD4BF]/20 text-white"
                 : "border-white/10 bg-white/5 text-white/70 hover:bg-white/10 hover:text-white"
             )}
           >

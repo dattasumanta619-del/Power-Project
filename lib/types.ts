@@ -11,6 +11,19 @@ export interface Reading {
   anomaly_flag: boolean;
   anomaly_score: number;
   timestamp: number;
+  frequency?: number;
+}
+
+export interface LatestReading {
+  voltage: number;
+  current1: number;
+  current2: number;
+  diffPercent: number;
+  powerFactorReal: number;
+  frequency?: number;
+  temperature: number;
+  humidity: number;
+  timestamp: number;
 }
 
 export interface AlertEvent {
@@ -45,6 +58,12 @@ export interface AppConfig {
 }
 
 export type ConnectionStatus = "connected" | "demo";
+export type AnomalyDecisionMode = "ml" | "differential";
+
+export interface TheftProbabilityPoint {
+  timestamp: number;
+  probabilityPercent: number;
+}
 
 export interface MockSnapshot {
   latest: Reading;
@@ -56,12 +75,24 @@ export interface MockSnapshot {
 
 export interface DataContextValue {
   latest: Reading;
+  anomalyDecisionMode: AnomalyDecisionMode;
+  setAnomalyDecisionMode: (mode: AnomalyDecisionMode) => void;
   history: Reading[];
   alerts: AlertEvent[];
   relayState: boolean;
   config: AppConfig;
   connectionStatus: ConnectionStatus;
   realtimeLoading: boolean;
+  hasLiveClimateReadings: boolean;
+  temperatureTrend: number[];
+  humidityTrend: number[];
+  frequencyTrend: number[];
+  powerFactorTrend: number[];
+  theftDetected: boolean | null;
+  manualTheftOverride: boolean | null;
+  mlTheftProbabilityPercent: number | null;
+  mlProbabilityUpdatedAt: number | null;
+  mlProbabilityHistory: TheftProbabilityPoint[];
   historyLoading: boolean;
   alertsLoading: boolean;
   toggleRelay: (nextState: boolean) => Promise<void>;

@@ -29,8 +29,8 @@ export function Header({ connectionStatus }: HeaderProps): JSX.Element {
           <div
             className={`rounded-full border px-4 py-2 text-sm ${
               connectionStatus === "connected"
-                ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-100"
-                : "border-yellow-400/30 bg-yellow-500/10 text-yellow-100"
+                ? "border-[#22C55E]/30 bg-[#22C55E]/10 text-[#22C55E]"
+                : "border-[#F5A524]/30 bg-[#F5A524]/10 text-[#F5A524]"
             }`}
           >
             <span className="mr-2 inline-block h-2 w-2 rounded-full bg-current" />

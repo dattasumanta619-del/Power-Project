@@ -1,4 +1,5 @@
 import { FirebaseApp, getApp, getApps, initializeApp } from "firebase/app";
+import { getAuth, onAuthStateChanged, signInAnonymously } from "firebase/auth";
 import { Database, getDatabase } from "firebase/database";
 
 const firebaseConfig = {
@@ -25,11 +26,29 @@ export const isFirebaseConfigured = hasUsableFirebaseConfig();
 
 let appInstance: FirebaseApp | null = null;
 let databaseInstance: Database | null = null;
+let authReadyInstance: Promise<void> = Promise.resolve();
 
 if (isFirebaseConfigured) {
   appInstance = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
   databaseInstance = getDatabase(appInstance);
+
+  // Start anonymous sign-in in the browser before any Firebase database operation.
+  if (typeof window !== "undefined") {
+    const auth = getAuth(appInstance);
+    authReadyInstance = new Promise<void>((resolve, reject) => {
+      const unsubscribe = onAuthStateChanged(
+        auth,
+        (user) => {
+          unsubscribe();
+          const ready = user ? Promise.resolve() : signInAnonymously(auth);
+          void ready.then(() => resolve(), reject);
+        },
+        reject
+      );
+    });
+  }
 }
 
 export const firebaseApp = appInstance;
 export const database = databaseInstance;
+export const firebaseAuthReady = authReadyInstance;

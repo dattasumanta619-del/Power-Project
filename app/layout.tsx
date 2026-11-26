@@ -1,6 +1,13 @@
 import type { Metadata } from "next";
+import { IBM_Plex_Mono } from "next/font/google";
 
 import "./globals.css";
+
+const ibmPlexMono = IBM_Plex_Mono({
+  subsets: ["latin"],
+  weight: ["400", "600"],
+  variable: "--font-ibm-plex-mono"
+});
 
 export const metadata: Metadata = {
   title: "PowerGuard Dashboard",
@@ -14,7 +21,7 @@ export default function RootLayout({
 }>): JSX.Element {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body className={ibmPlexMono.variable}>{children}</body>
     </html>
   );
 }
